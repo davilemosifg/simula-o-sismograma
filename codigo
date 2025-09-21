@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-sclae=1.0">
+    <title>Simulador de Sismômetro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .container {
+            max-width: 90%;
+        }
+        .message-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: #fff;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            z-index: 1000;
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <div class="message-box" id="messageBox">
+        <p id="messageText" class="text-gray-800 text-center"></p>
+        <button onclick="closeMessageBox()" class="mt-4 w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg focus:outline-none focus:shadow-outline transition duration-300">OK</button>
+    </div>
+
+    <!-- Main View (3 small charts) -->
+    <div id="main-view" class="container bg-white shadow-lg rounded-xl p-8 max-w-5xl w-full">
+        <h1 class="text-3xl font-bold text-gray-800 text-center mb-6">Simulador de Sismômetro</h1>
+        <p class="text-center text-gray-600 mb-8">
+            Clique no botão para gerar um pulso e simular a leitura do sensor MPU-6050.
+        </p>
+
+        <div class="relative mb-6 p-4 bg-gray-900 rounded-lg grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="col-span-1 flex flex-col items-center">
+                <canvas id="chartX" class="h-[400px] md:h-[500px]"></canvas>
+            </div>
+            <div class="col-span-1 flex flex-col items-center">
+                <canvas id="chartY" class="h-[400px] md:h-[500px]"></canvas>
+            </div>
+            <div class="col-span-1 flex flex-col items-center">
+                <canvas id="chartZ" class="h-[400px] md:h-[500px]"></canvas>
+            </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row justify-center items-center space-y-4 sm:space-y-0 sm:space-x-4">
+            <button id="generatePulseButton" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-lg shadow-md transition duration-300 transform hover:scale-105 w-full sm:w-auto">
+                Gerar 1 Pulso
+            </button>
+            <button id="clearChartButton" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-3 px-6 rounded-lg shadow-md transition duration-300 transform hover:scale-105 w-full sm:w-auto">
+                Limpar Gráfico
+            </button>
+        </div>
+        
+        <div class="mt-8 p-6 bg-gray-50 rounded-lg shadow-inner">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">Dados de Aceleração e Alerta</h2>
+            <div id="dataOutput" class="text-sm font-mono text-gray-700 whitespace-pre-wrap mb-4">
+                Aceleração X: 0
+                Aceleração Y: 0
+                Aceleração Z: 0
+                Sismo: 0
+            </div>
+            <div class="flex items-center justify-center space-x-4">
+                <div class="flex flex-col items-center">
+                    <span class="text-xs text-gray-500 mb-1">Baixo</span>
+                    <div id="ledGreen" class="w-8 h-8 rounded-full bg-gray-300 transition-colors duration-300"></div>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-xs text-gray-500 mb-1">Médio</span>
+                    <div id="ledYellow" class="w-8 h-8 rounded-full bg-gray-300 transition-colors duration-300"></div>
+                </div>
+                <div class="flex flex-col items-center">
+                    <span class="text-xs text-gray-500 mb-1">Alto</span>
+                    <div id="ledRed" class="w-8 h-8 rounded-full bg-gray-300 transition-colors duration-300"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function showMessageBox(message) {
+            document.getElementById('messageText').innerText = message;
+            document.getElementById('messageBox').style.display = 'block';
+        }
+
+        function closeMessageBox() {
+            document.getElementById('messageBox').style.display = 'none';
+        }
+
+        const chartX = document.getElementById('chartX').getContext('2d');
+        const chartY = document.getElementById('chartY').getContext('2d');
+        const chartZ = document.getElementById('chartZ').getContext('2d');
+
+        let myChartX, myChartY, myChartZ;
+
+        const dataOutput = document.getElementById('dataOutput');
+        const generatePulseButton = document.getElementById('generatePulseButton');
+        const clearChartButton = document.getElementById('clearChartButton');
+        const ledGreen = document.getElementById('ledGreen');
+        const ledYellow = document.getElementById('ledYellow');
+        const ledRed = document.getElementById('ledRed');
+
+        const maxDataPoints = 30;
+        let acelXData = new Array(maxDataPoints).fill(0);
+        let acelYData = new Array(maxDataPoints).fill(0);
+        let acelZData = new Array(maxDataPoints).fill(0);
+        let timeLabel = new Array(maxDataPoints).fill('');
+
+        function createChart(ctx, data, label, color, title) {
+            const chartConfig = {
+                type: 'line',
+                data: {
+                    labels: timeLabel,
+                    datasets: [{
+                        label: label,
+                        data: data,
+                        borderColor: color,
+                        backgroundColor: 'transparent',
+                        tension: 0,
+                        borderWidth: 1.5,
+                        pointRadius: 0,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            display: false,
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        y: {
+                            beginAtZero: false,
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: {
+                                color: 'rgba(255, 255, 255, 0.7)',
+                                stepSize: 0.5
+                            },
+                            min: -2.5,
+                            max: 2.5
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: false },
+                        title: {
+                            display: true,
+                            color: 'white',
+                            text: title
+                        }
+                    }
+                }
+            };
+            return new Chart(ctx, chartConfig);
+        }
+
+        function initializeCharts() {
+            if (myChartX) myChartX.destroy();
+            if (myChartY) myChartY.destroy();
+            if (myChartZ) myChartZ.destroy();
+
+            myChartX = createChart(chartX, acelXData, 'Aceleração X', '#ff4c4c', 'Aceleração X');
+            myChartY = createChart(chartY, acelYData, 'Aceleração Y', '#4cff4c', 'Aceleração Y');
+            myChartZ = createChart(chartZ, acelZData, 'Aceleração Z', '#3b82f6', 'Aceleração Z');
+            generateNoise();
+        }
+
+        function generateNoise() {
+            for(let i = 0; i < maxDataPoints; i++) {
+                acelXData[i] = (Math.random() - 0.5) * 0.2;
+                acelYData[i] = (Math.random() - 0.5) * 0.2;
+                acelZData[i] = (Math.random() - 0.5) * 0.2;
+            }
+            myChartX.update();
+            myChartY.update();
+            myChartZ.update();
+        }
+
+        function updateLEDs(sismo) {
+            ledGreen.classList.remove('bg-green-500');
+            ledYellow.classList.remove('bg-yellow-500');
+            ledRed.classList.remove('bg-red-500');
+            
+            if (sismo >= 2 && sismo <= 7) {
+                ledGreen.classList.add('bg-green-500');
+            } else if (sismo > 7 && sismo <= 8) {
+                ledYellow.classList.add('bg-yellow-500');
+            } else if (sismo > 8) {
+                ledRed.classList.add('bg-red-500');
+            }
+        }
+
+        function updateDataOutput(x, y, z, sismo) {
+            dataOutput.innerHTML = `
+                Aceleração X: ${x}
+                Aceleração Y: ${y}
+                Aceleração Z: ${z}
+                Sismo: ${sismo.toFixed(2)}
+            `;
+        }
+
+        function generatePulse() {
+            generateNoise();
+            
+            // Centraliza o pulso para que ele não fique cortado
+            let pulseStart = 10 + Math.floor(Math.random() * 5);
+            const pulseDuration = 5;
+            const remanentPulseDelay = 5;
+            const remanentPulseDuration = 3;
+
+            // Gera o pulso principal com a nova amplitude, mantendo a escala de -3 a 3
+            let pulseValues = { x: 0, y: 0, z: 0 };
+            for (let i = 0; i < pulseDuration; i++) {
+                pulseValues.x = (Math.random() * 1.8) - 0.9;
+                pulseValues.y = (Math.random() * 1.8) - 0.9;
+                pulseValues.z = (Math.random() * 1.8) - 0.9;
+                acelXData[pulseStart + i] = pulseValues.x;
+                acelYData[pulseStart + i] = pulseValues.y;
+                acelZData[pulseStart + i] = pulseValues.z;
+            }
+
+            // Gera o pulso remanescente
+            let remanentPulseStart = pulseStart + pulseDuration + remanentPulseDelay;
+            for (let i = 0; i < remanentPulseDuration; i++) {
+                acelXData[remanentPulseStart + i] = (Math.random() * 0.4) - 0.2;
+                acelYData[remanentPulseStart + i] = (Math.random() * 0.4) - 0.2;
+                acelZData[remanentPulseStart + i] = (Math.random() * 0.4) - 0.2;
+            }
+
+            const sismoMagnitude = Math.sqrt(Math.pow(pulseValues.x, 2) + Math.pow(pulseValues.y, 2) + Math.pow(pulseValues.z, 2)) / 10;
+            updateDataOutput(pulseValues.x, pulseValues.y, pulseValues.z, sismoMagnitude);
+            updateLEDs(sismoMagnitude);
+
+            // Atualiza os gráficos
+            myChartX.update();
+            myChartY.update();
+            myChartZ.update();
+        }
+        
+        generatePulseButton.addEventListener('click', generatePulse);
+        
+        clearChartButton.addEventListener('click', () => {
+            generateNoise();
+            updateDataOutput(0, 0, 0, 0);
+            updateLEDs(0);
+        });
+
+        window.onload = initializeCharts;
+    </script>
+</body>
+</html>
