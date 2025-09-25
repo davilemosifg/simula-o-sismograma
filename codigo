@@ -9,7 +9,7 @@
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
         body {
-            font-family: 'Inter', sans-serif;
+            font-family: 'Inter', courier-new;
         }
         .container {
             max-width: 90%;
@@ -42,15 +42,15 @@
             Clique no botão para gerar um pulso e simular a leitura do sensor MPU-6050.
         </p>
 
-        <div class="relative mb-6 p-4 bg-gray-900 rounded-lg grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="relative mb-6 p-6 bg-gray-900 rounded-lg grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="col-span-1 flex flex-col items-center">
-                <canvas id="chartX" class="h-[400px] md:h-[500px]"></canvas>
+                <canvas id="chartX" class="h-[700px] md:h-[800px]"></canvas>
             </div>
             <div class="col-span-1 flex flex-col items-center">
-                <canvas id="chartY" class="h-[400px] md:h-[500px]"></canvas>
+                <canvas id="chartY" class="h-[700px] md:h-[800px]"></canvas>
             </div>
             <div class="col-span-1 flex flex-col items-center">
-                <canvas id="chartZ" class="h-[400px] md:h-[500px]"></canvas>
+                <canvas id="chartZ" class="h-[700px] md:h-[800px]"></canvas>
             </div>
         </div>
 
@@ -63,6 +63,11 @@
             </button>
         </div>
         
+        <div class="flex flex-col items-center mt-4">
+            <label for="noiseSlider" class="text-gray-600 mb-2">Nível de Ruído</label>
+            <input type="range" id="noiseSlider" min="0" max="1000" value="500" step="0.5" class="w-full sm:w-3/4">
+        </div>
+
         <div class="mt-8 p-6 bg-gray-50 rounded-lg shadow-inner">
             <h2 class="text-xl font-bold text-gray-800 mb-4">Dados de Aceleração e Alerta</h2>
             <div id="dataOutput" class="text-sm font-mono text-gray-700 whitespace-pre-wrap mb-4">
@@ -103,13 +108,15 @@
         const chartZ = document.getElementById('chartZ').getContext('2d');
 
         let myChartX, myChartY, myChartZ;
-
+        
         const dataOutput = document.getElementById('dataOutput');
         const generatePulseButton = document.getElementById('generatePulseButton');
         const clearChartButton = document.getElementById('clearChartButton');
         const ledGreen = document.getElementById('ledGreen');
         const ledYellow = document.getElementById('ledYellow');
         const ledRed = document.getElementById('ledRed');
+        const noiseSlider = document.getElementById('noiseSlider');
+        let noiseLevel = parseFloat(noiseSlider.value);
 
         const maxDataPoints = 30;
         let acelXData = new Array(maxDataPoints).fill(0);
@@ -127,7 +134,7 @@
                         data: data,
                         borderColor: color,
                         backgroundColor: 'transparent',
-                        tension: 0,
+                        tension: 0.4,
                         borderWidth: 1.5,
                         pointRadius: 0,
                     }]
@@ -145,10 +152,10 @@
                             grid: { color: 'rgba(255, 255, 255, 0.1)' },
                             ticks: {
                                 color: 'rgba(255, 255, 255, 0.7)',
-                                stepSize: 0.5
+                                stepSize: 5000 
                             },
-                            min: -2.5,
-                            max: 2.5
+                            min: -25000, 
+                            max: 25000
                         }
                     },
                     plugins: {
@@ -170,17 +177,17 @@
             if (myChartY) myChartY.destroy();
             if (myChartZ) myChartZ.destroy();
 
-            myChartX = createChart(chartX, acelXData, 'Aceleração X', '#ff4c4c', 'Aceleração X');
-            myChartY = createChart(chartY, acelYData, 'Aceleração Y', '#4cff4c', 'Aceleração Y');
-            myChartZ = createChart(chartZ, acelZData, 'Aceleração Z', '#3b82f6', 'Aceleração Z');
+            myChartX = createChart(chartX, acelXData, 'Aceleração X', '#3b82f6', 'Aceleração X');
+            myChartY = createChart(chartY, acelYData, 'Aceleração Y', '#ff4c4c', 'Aceleração Y');
+            myChartZ = createChart(chartZ, acelZData, 'Aceleração Z', '#4cff4c', 'Aceleração Z');
             generateNoise();
         }
 
         function generateNoise() {
             for(let i = 0; i < maxDataPoints; i++) {
-                acelXData[i] = (Math.random() - 0.5) * 0.2;
-                acelYData[i] = (Math.random() - 0.5) * 0.2;
-                acelZData[i] = (Math.random() - 0.5) * 0.2;
+                acelXData[i] = (Math.random() - 0.5) * noiseLevel;
+                acelYData[i] = -((Math.random() - 0.5) * noiseLevel);
+                acelZData[i] = (Math.random() - 0.5) * noiseLevel;
             }
             myChartX.update();
             myChartY.update();
@@ -192,57 +199,44 @@
             ledYellow.classList.remove('bg-yellow-500');
             ledRed.classList.remove('bg-red-500');
             
-            if (sismo >= 2 && sismo <= 7) {
+            if (sismo >=2 && sismo <= 5) {
                 ledGreen.classList.add('bg-green-500');
-            } else if (sismo > 7 && sismo <= 8) {
+            } else if (sismo > 5 & sismo <=10 ){
                 ledYellow.classList.add('bg-yellow-500');
-            } else if (sismo > 8) {
+            } else if (sismo > 1000) {
                 ledRed.classList.add('bg-red-500');
             }
         }
 
         function updateDataOutput(x, y, z, sismo) {
             dataOutput.innerHTML = `
-                Aceleração X: ${x}
-                Aceleração Y: ${y}
-                Aceleração Z: ${z}
-                Sismo: ${sismo.toFixed(2)}
+                Aceleração X: ${x} 10^-4 G
+                Aceleração Y: ${y} 10^-4 G
+                Aceleração Z: ${z} 10^-4 G
+                Sismo: ${sismo.toFixed(2)} 10^-4 G
             `;
         }
 
         function generatePulse() {
             generateNoise();
             
-            // Centraliza o pulso para que ele não fique cortado
             let pulseStart = 10 + Math.floor(Math.random() * 5);
             const pulseDuration = 5;
-            const remanentPulseDelay = 5;
-            const remanentPulseDuration = 3;
 
-            // Gera o pulso principal com a nova amplitude, mantendo a escala de -3 a 3
             let pulseValues = { x: 0, y: 0, z: 0 };
             for (let i = 0; i < pulseDuration; i++) {
-                pulseValues.x = (Math.random() * 1.8) - 0.9;
-                pulseValues.y = (Math.random() * 1.8) - 0.9;
-                pulseValues.z = (Math.random() * 1.8) - 0.9;
+                pulseValues.x = (Math.random() * 18000) - 9000;
+                pulseValues.y = -((Math.random() * 18000) - 9000);
+                pulseValues.z = (Math.random() * 18000) - 9000;
                 acelXData[pulseStart + i] = pulseValues.x;
                 acelYData[pulseStart + i] = pulseValues.y;
                 acelZData[pulseStart + i] = pulseValues.z;
-            }
-
-            // Gera o pulso remanescente
-            let remanentPulseStart = pulseStart + pulseDuration + remanentPulseDelay;
-            for (let i = 0; i < remanentPulseDuration; i++) {
-                acelXData[remanentPulseStart + i] = (Math.random() * 0.4) - 0.2;
-                acelYData[remanentPulseStart + i] = (Math.random() * 0.4) - 0.2;
-                acelZData[remanentPulseStart + i] = (Math.random() * 0.4) - 0.2;
             }
 
             const sismoMagnitude = Math.sqrt(Math.pow(pulseValues.x, 2) + Math.pow(pulseValues.y, 2) + Math.pow(pulseValues.z, 2)) / 10;
             updateDataOutput(pulseValues.x, pulseValues.y, pulseValues.z, sismoMagnitude);
             updateLEDs(sismoMagnitude);
 
-            // Atualiza os gráficos
             myChartX.update();
             myChartY.update();
             myChartZ.update();
@@ -256,7 +250,9 @@
             updateLEDs(0);
         });
 
+        noiseSlider.addEventListener('input', (e) => {
+            noiseLevel = parseFloat(e.target.value);
+            generateNoise();
+        });
+
         window.onload = initializeCharts;
-    </script>
-</body>
-</html>
